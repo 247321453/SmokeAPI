@@ -1,5 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <string>
+#include <map>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 #include <koalabox/hook.hpp>
@@ -142,6 +146,9 @@ public:
     }
 
     [[nodiscard]] AppId_t get_id() const {
+        if (appid.empty()) {
+            return 0;
+        }
         return std::stoi(appid);
     }
 

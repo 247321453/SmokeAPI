@@ -28,6 +28,7 @@ namespace smoke_api::config {
         AppDlcNameMap extra_dlcs;
         bool auto_inject_inventory = true;
         std::vector<uint32_t> extra_inventory_items;
+        std::vector<std::string> load_dlls;
 
         NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(
             Config,
@@ -39,7 +40,8 @@ namespace smoke_api::config {
             override_dlc_status,
             extra_dlcs,
             auto_inject_inventory,
-            extra_inventory_items
+            extra_inventory_items,
+            load_dlls
         )
     };
 

@@ -77,6 +77,15 @@
       },
       "x-valid-values": "An array of integer App IDs."
     },
+    "load_dlls": {
+      "type": "array",
+      "default": [],
+      "description": "A list of DLL file names (relative to the SmokeAPI DLL location) that will be loaded via LoadLibrary after SmokeAPI initializes. Useful to load DLL proxies that were displaced by SmokeAPI, e.g. DLSS Enabler.",
+      "items": {
+        "type": "string"
+      },
+      "x-valid-values": "An array of DLL file names, e.g. `[\"profapi.dll\"]`."
+    },
     "extra_dlcs": {
       "type": "object",
       "default": {},

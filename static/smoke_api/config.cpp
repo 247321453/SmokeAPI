@@ -42,7 +42,7 @@ namespace smoke_api::config {
         case AppStatus::ORIGINAL:
         case AppStatus::UNDEFINED:
         default:
-            is_unlocked = original_function();
+            is_unlocked = original_function ? original_function() : false;
             break;
         }
 
@@ -51,7 +51,7 @@ namespace smoke_api::config {
             app_id_str,
             dlc_id_str,
             nlohmann::json(status).dump(),
-            original_function(),
+            (original_function ? original_function() : false),
             is_unlocked
         );
 

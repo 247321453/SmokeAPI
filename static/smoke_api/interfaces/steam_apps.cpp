@@ -1,4 +1,11 @@
+#include <algorithm>
+#include <cstring>
+#include <format>
+#include <map>
+#include <mutex>
 #include <set>
+#include <string>
+#include <vector>
 
 #include <koalabox/logger.hpp>
 
@@ -61,7 +68,20 @@ namespace {
             std::ranges::copy(dlc_list, std::back_inserter(aggregated_dlcs));
         };
 
-        append_dlcs(smoke_api::config::get_extra_dlcs(app_id), "local config");
+        append_dlcs(smoke_api::config::get_extra_dlcs(app_id), "local config extra_dlcs");
+        if(app_id != 107410) {
+            append_dlcs(smoke_api::config::get_extra_dlcs(107410), "base game 107410 extra_dlcs");
+        }
+
+        std::vector<DLC> override_dlcs;
+        for(const auto& [dlc_id_str, status] : smoke_api::config::get().override_dlc_status) {
+            if(status == smoke_api::config::AppStatus::UNLOCKED) {
+                try {
+                    override_dlcs.emplace_back(dlc_id_str, std::format("Arma 3 DLC {}", dlc_id_str));
+                } catch(...) {}
+            }
+        }
+        append_dlcs(override_dlcs, "override_dlc_status");
 
         const auto github_dlcs_opt = smoke_api::api::fetch_dlcs_from_github(app_id);
         if(github_dlcs_opt) {
@@ -79,10 +99,24 @@ namespace {
             append_dlcs(smoke_api::cache::get_dlcs(app_id), "disk cache");
         }
 
-        // Cache DLCs in memory and cache for future use
-        get_app_dlc_map()[app_id] = aggregated_dlcs;
+        // De-duplicate aggregated DLCs by AppId_t, preserving the first assigned name (from extra_dlcs)
+        std::map<AppId_t, DLC> unique_dlcs_map;
+        for(const auto& dlc : aggregated_dlcs) {
+            const auto id = dlc.get_id();
+            if (id != 0 && !unique_dlcs_map.contains(id)) {
+                unique_dlcs_map[id] = dlc;
+            }
+        }
 
-        smoke_api::cache::save_dlcs(app_id, aggregated_dlcs);
+        std::vector<DLC> unique_dlcs;
+        for(const auto& [id, dlc] : unique_dlcs_map) {
+            unique_dlcs.push_back(dlc);
+        }
+
+        // Cache DLCs in memory and cache for future use
+        get_app_dlc_map()[app_id] = unique_dlcs;
+
+        smoke_api::cache::save_dlcs(app_id, unique_dlcs);
     }
 }
 
@@ -130,26 +164,17 @@ namespace smoke_api::steam_apps {
                 LOG_DEBUG("{} -> App ID: {}", function_name, app_id);
             }
 
-            const auto original_count = original_function();
-            LOG_DEBUG("{} -> Original DLC count: {}", function_name, original_count);
-
-            if(original_count < MAX_DLC) {
-                return total_count(original_count);
-            }
-
-            LOG_DEBUG(
-                "{} -> Game has {} or more DLCs. Fetching DLCs from remote sources.",
-                function_name, original_count
-            );
-
+            const auto original_count = original_function ? original_function() : 0;
             fetch_and_cache_dlcs(app_id);
 
-            if(get_app_dlc_map().empty()) {
-                LOG_DEBUG("{} -> No cached DLCs, responding with original count", function_name);
-                return total_count(original_count);
+            if(!get_app_dlc_map().empty() && get_app_dlc_map().contains(app_id)) {
+                const auto& dlcs = get_app_dlc_map()[app_id];
+                if(!dlcs.empty()) {
+                    return total_count(static_cast<int>(dlcs.size()));
+                }
             }
 
-            return total_count(static_cast<int>(get_app_dlc_map()[app_id].size()));
+            return total_count(original_count);
         } catch(const std::exception& e) {
             LOG_ERROR("{} -> Uncaught exception: {}", function_name, e.what());
             return 0;
@@ -177,22 +202,28 @@ namespace smoke_api::steam_apps {
                     tag,
                     get_app_id_log(app_id),
                     iDLC,
-                    *pDlcId,
-                    *pbAvailable,
-                    pchName
+                    pDlcId ? *pDlcId : 0,
+                    pbAvailable ? *pbAvailable : false,
+                    pchName ? pchName : "<null>"
                 );
             };
 
             const auto output_dlc = [&](const DLC& dlc) {
-                // Fill the output pointers
-                *pDlcId = dlc.get_id();
-                *pbAvailable = config::is_dlc_unlocked(app_id, *pDlcId, is_originally_unlocked);
+                const auto dlc_id = dlc.get_id();
+                // Fill the output pointers safely
+                if(pDlcId) {
+                    *pDlcId = dlc_id;
+                }
+                if(pbAvailable) {
+                    *pbAvailable = config::is_dlc_unlocked(app_id, dlc_id, is_originally_unlocked);
+                }
 
-                const auto& name = dlc.get_name();
-
-                const auto bytes_to_copy = std::min(static_cast<size_t>(cchNameBufferSize - 1), name.size());
-                std::memcpy(pchName, name.c_str(), bytes_to_copy);
-                pchName[bytes_to_copy] = '\0'; // Ensure null-termination
+                if(pchName && cchNameBufferSize > 0) {
+                    const auto& name = dlc.get_name();
+                    const auto bytes_to_copy = std::min(static_cast<size_t>(cchNameBufferSize - 1), name.size());
+                    std::memcpy(pchName, name.c_str(), bytes_to_copy);
+                    pchName[bytes_to_copy] = '\0'; // Ensure null-termination
+                }
             };
 
             if(!get_app_dlc_map().empty() && get_app_dlc_map().contains(app_id)) {
@@ -208,16 +239,18 @@ namespace smoke_api::steam_apps {
                 return false;
             }
 
-            const auto success = original_function();
+            const auto success = original_function ? original_function() : false;
 
             if(success) {
-                *pbAvailable = config::is_dlc_unlocked(
-                    app_id,
-                    *pDlcId,
-                    [&] {
-                        return *pbAvailable;
-                    }
-                );
+                if(pbAvailable && pDlcId) {
+                    *pbAvailable = config::is_dlc_unlocked(
+                        app_id,
+                        *pDlcId,
+                        [&] {
+                            return *pbAvailable;
+                        }
+                    );
+                }
                 print_dlc_info("original");
             } else {
                 LOG_WARN("{} -> original call failed for index: {}", function_name, iDLC);

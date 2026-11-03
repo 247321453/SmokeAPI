@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(SmokeAPI VERSION 4.1.3)
+project(SmokeAPI VERSION 4.1.3 LANGUAGES C CXX ASM)
 
 include(KoalaBox/cmake/KoalaBox.cmake)
 add_subdirectory(KoalaBox)
@@ -44,6 +44,9 @@ set(SMOKE_API_SOURCES
     ${GENERATED_SOURCES}
     src/smoke_api/smoke_api.cpp
     src/smoke_api/smoke_api.hpp
+    src/smoke_api/dlc_downloader.cpp
+    src/smoke_api/dlc_downloader.hpp
+    src/smoke_api/profapi_stubs.cpp
     src/steam_api/virtuals/isteamapps.cpp
     src/steam_api/virtuals/isteamclient.cpp
     src/steam_api/virtuals/isteamgameserver.cpp
@@ -81,6 +84,12 @@ add_library(SmokeAPI::common ALIAS SmokeAPI_common)
 target_include_directories(SmokeAPI_common INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/static>"
 )
+## https://github.com/nlohmann/json
+CPMAddPackage("gh:nlohmann/json#b88c7f99992f9a150bc0928a38d5af3bd5cdd108")
+target_link_libraries(SmokeAPI_common INTERFACE nlohmann_json::nlohmann_json)
+## https://github.com/richgel999/miniz
+CPMAddPackage("gh:richgel999/miniz#c883286f1a6443720e7705450f59e579a4bbb8e2")
+target_link_libraries(SmokeAPI_common INTERFACE miniz)
 target_link_libraries(SmokeAPI_common INTERFACE KoalaBox $<TARGET_OBJECTS:KoalaBox>)
 
 ### Static SmokeAPI
@@ -121,7 +130,7 @@ if(WIN32)
 
     set(HEADER_CONTENT "#pragma once\n\n")
 
-    foreach(WIN_DLL version winhttp winmm)
+    foreach(WIN_DLL version winhttp winmm profapi)
         set(HEADER_NAME "linker_exports_for_${WIN_DLL}.h")
         configure_linker_exports(
             TARGET SmokeAPI
