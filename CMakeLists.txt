@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(SmokeAPI VERSION 4.1.3 LANGUAGES C CXX ASM)
+project(SmokeAPI VERSION 4.1.3)
 
 include(KoalaBox/cmake/KoalaBox.cmake)
 add_subdirectory(KoalaBox)
@@ -46,7 +46,6 @@ set(SMOKE_API_SOURCES
     src/smoke_api/smoke_api.hpp
     src/smoke_api/dlc_downloader.cpp
     src/smoke_api/dlc_downloader.hpp
-    src/smoke_api/profapi_stubs.cpp
     src/steam_api/virtuals/isteamapps.cpp
     src/steam_api/virtuals/isteamclient.cpp
     src/steam_api/virtuals/isteamgameserver.cpp
@@ -130,7 +129,7 @@ if(WIN32)
 
     set(HEADER_CONTENT "#pragma once\n\n")
 
-    foreach(WIN_DLL version winhttp winmm profapi)
+    foreach(WIN_DLL version winhttp winmm)
         set(HEADER_NAME "linker_exports_for_${WIN_DLL}.h")
         configure_linker_exports(
             TARGET SmokeAPI

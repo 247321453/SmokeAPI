@@ -149,7 +149,11 @@ public:
         if (appid.empty()) {
             return 0;
         }
-        return std::stoi(appid);
+        try {
+            return static_cast<AppId_t>(std::stoul(appid));
+        } catch (...) {
+            return 0;
+        }
     }
 
     [[nodiscard]] std::string get_name() const {
