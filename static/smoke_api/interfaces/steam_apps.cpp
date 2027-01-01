@@ -77,24 +77,30 @@ namespace {
         for(const auto& [dlc_id_str, status] : smoke_api::config::get().override_dlc_status) {
             if(status == smoke_api::config::AppStatus::UNLOCKED) {
                 try {
-                    override_dlcs.emplace_back(dlc_id_str, std::format("Arma 3 DLC {}", dlc_id_str));
+                    override_dlcs.emplace_back(dlc_id_str, std::format("DLC {}", dlc_id_str));
                 } catch(...) {}
             }
         }
         append_dlcs(override_dlcs, "override_dlc_status");
 
-        const auto github_dlcs_opt = smoke_api::api::fetch_dlcs_from_github(app_id);
-        if(github_dlcs_opt) {
-            append_dlcs(*github_dlcs_opt, "GitHub repository");
-        }
+        bool auto_download_dlc_list = smoke_api::config::get().auto_download_dlc_list;
 
-        const auto steam_dlcs_opt = smoke_api::api::fetch_dlcs_from_steam(app_id);
-        if(steam_dlcs_opt) {
-            append_dlcs(*steam_dlcs_opt, "Steam API");
-        }
+        if(auto_download_dlc_list){
+            const auto github_dlcs_opt = smoke_api::api::fetch_dlcs_from_github(app_id);
+            if(github_dlcs_opt) {
+                append_dlcs(*github_dlcs_opt, "GitHub repository");
+            }
 
-        if(github_dlcs_opt && steam_dlcs_opt) {
-            get_fully_fetched_apps().insert(app_id);
+            const auto steam_dlcs_opt = smoke_api::api::fetch_dlcs_from_steam(app_id);
+            if(steam_dlcs_opt) {
+                append_dlcs(*steam_dlcs_opt, "Steam API");
+            }
+
+            if(github_dlcs_opt && steam_dlcs_opt) {
+                get_fully_fetched_apps().insert(app_id);
+            } else {
+                append_dlcs(smoke_api::cache::get_dlcs(app_id), "disk cache");
+            }
         } else {
             append_dlcs(smoke_api::cache::get_dlcs(app_id), "disk cache");
         }
